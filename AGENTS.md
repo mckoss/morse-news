@@ -64,6 +64,10 @@ The app is an installable PWA. `public/manifest.webmanifest` and `public/icons/`
 - Other `/api/` routes (Cast) are never cached; Cast needs the network.
 - The homepage "Install app" button (`setupInstallButton` in `public/pwa.js`) uses the deferred `beforeinstallprompt` event on Chromium browsers, which is captured early by the inline script in `index.html`. On iOS it shows an Add to Home Screen hint instead. It stays hidden when the page is running as the installed app and on browsers that can't install.
 
+## Custom Feeds
+
+"Practice from your own feed" on the homepage (`public/custom-feed.js`) builds a one-off playlist from any RSS or Atom feed entirely in the browser. The server is never involved: don't add a server-side feed proxy or store custom playlists. The browser fetches the feed URL directly, which many sites block with CORS, so users can also paste the feed XML or choose a saved feed file. Custom playlists don't save practice progress and can't be cast. `sanitize` in `public/morse-timing.js` sends accented letters as their base letters so non-English titles keep all their letters.
+
 ## Google Cast Notes
 
 Cast playback is controlled by the sender page, but the Google Cast receiver fetches media URLs directly.

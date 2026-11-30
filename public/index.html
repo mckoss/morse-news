@@ -116,10 +116,38 @@
           <button id="previous" class="quiet" disabled>Previous</button>
           <button id="next" class="quiet" disabled>Next</button>
           <button id="refresh" class="quiet hidden">Refresh</button>
+          <button id="back-to-news" class="quiet hidden">Back to news</button>
         </div>
       </div>
       <p id="snapshot-time" class="muted snapshot-time">Loading update time…</p>
       <ol id="headlines" class="headline-list"></ol>
+    </section>
+
+    <section class="panel custom-feed-panel" aria-labelledby="custom-feed-heading">
+      <details id="custom-feed">
+        <summary><h2 id="custom-feed-heading">Practice from your own feed</h2></summary>
+        <p class="muted">Use any RSS or Atom news feed, for example news in your own language. Your browser reads the feed and builds a one-off playlist; nothing is sent to or saved on the Morse News server.</p>
+        <form id="custom-feed-url-form" class="custom-feed-row">
+          <label class="field">
+            <span>Feed address</span>
+            <input id="custom-feed-url" type="url" placeholder="https://example.com/rss.xml" autocomplete="url" required>
+          </label>
+          <button class="primary" type="submit">Load feed</button>
+        </form>
+        <p id="custom-feed-status" class="muted custom-feed-status" role="status"></p>
+        <p class="muted custom-feed-help">Some sites don't let other pages read their feeds. If loading fails, open the feed in a new tab and paste it here, or save it and choose the file.</p>
+        <label class="field">
+          <span>Paste feed XML</span>
+          <textarea id="custom-feed-xml" rows="4" spellcheck="false" placeholder="&lt;rss&gt;...&lt;/rss&gt;"></textarea>
+        </label>
+        <div class="custom-feed-row">
+          <button id="custom-feed-paste" type="button">Use pasted feed</button>
+          <label class="file-button">
+            <input id="custom-feed-file" type="file" accept=".xml,.rss,.atom,application/rss+xml,application/atom+xml,text/xml,application/xml">
+            <span>Choose feed file</span>
+          </label>
+        </div>
+      </details>
     </section>
   </main>
 
