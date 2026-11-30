@@ -77,7 +77,7 @@ Implications:
 
 Cast media is prebuilt as 44.1 kHz mono MP3 for 5/7.5/10/15/20/30 WPM. `/api/cast-audio` returns the manifest and path-versioned public media URLs. `/api/cast-audio/:mediaVersion/:speedWpm.mp3` serves cached MP3 files with immutable cache headers; the older `/api/cast-audio/:speedWpm.mp3` route remains only as a revalidating compatibility fallback.
 
-Timing is Farnsworth below 20 WPM: characters stay at 20 WPM while spacing stretches. Speeds above 20 WPM are true faster timing, with both characters and spacing sped up.
+Timing is Farnsworth below 20 WPM: characters stay at 20 WPM while spacing stretches. Speeds above 20 WPM are true faster timing, with both characters and spacing sped up. Gap stretching follows the ARRL method: PARIS is 31 character units plus 19 gap units, and the gap unit is `(60000 / effectiveWpm - 31 * charUnit) / 19` so each standard word takes exactly `60000 / effectiveWpm` ms. If you change timing, bump `CAST_AUDIO_TIMING_VERSION` in `src/cast-audio.js` so cached Cast MP3s are rebuilt.
 
 Receiver startup can be slow. Preserve the sender's warm-up delay and retry behavior unless replacing it with a better proven Cast flow.
 

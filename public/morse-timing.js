@@ -86,12 +86,16 @@ export function validateTimingSpeeds(characterWpm, effectiveWpm) {
 export function timingUnits(effectiveWpm, requestedCharacterWpm) {
   // Farnsworth below 20 WPM: characters stay at 20 WPM while spacing stretches.
   // Above 20 WPM, send true faster code with matching character and spacing timing.
+  // The standard word PARIS is 50 units: 31 inside characters (sent at character
+  // speed) and 19 in the gaps between characters and words. The gaps stretch so
+  // the whole word takes 60000 / effectiveWpm ms (ARRL Farnsworth timing).
   const safeWpm = Math.max(1, Number(effectiveWpm) || FARNSWORTH_CHARACTER_WPM);
   const defaultCharacterWpm = Math.max(FARNSWORTH_CHARACTER_WPM, safeWpm);
   const characterWpm = Math.max(safeWpm, Number(requestedCharacterWpm) || defaultCharacterWpm);
+  const charUnit = 1200 / characterWpm;
   return {
-    charUnit: 1200 / characterWpm,
-    spacingUnit: 1200 / safeWpm,
+    charUnit,
+    spacingUnit: (60000 / safeWpm - 31 * charUnit) / 19,
   };
 }
 

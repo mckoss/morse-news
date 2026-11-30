@@ -10,10 +10,32 @@ import {
 } from '../public/morse-timing.js';
 
 test('timingUnits uses Farnsworth spacing below 20 WPM', () => {
-  assert.deepEqual(timingUnits(5), { charUnit: 60, spacingUnit: 240 });
-  assert.deepEqual(timingUnits(10), { charUnit: 60, spacingUnit: 120 });
+  assert.equal(timingUnits(5).charUnit, 60);
+  assert.ok(Math.abs(timingUnits(5).spacingUnit - 10140 / 19) < 1e-9);
+  assert.ok(Math.abs(timingUnits(10).spacingUnit - 4140 / 19) < 1e-9);
   assert.deepEqual(timingUnits(20), { charUnit: 60, spacingUnit: 60 });
 });
+
+test('PARIS takes exactly one word time at every speed setting', () => {
+  const settings = [[20, 5], [20, 7.5], [20, 10], [20, 15], [20, 20], [25, 5], [28, 12], [28, 14], [30, 30]];
+  for (const [characterWpm, effectiveWpm] of settings) {
+    const wordMs = msUntilCharacter(unitsForText('PARIS PARIS', effectiveWpm, characterWpm), 5);
+    assert.ok(
+      Math.abs(wordMs - 60000 / effectiveWpm) < 1e-6,
+      `${characterWpm}/${effectiveWpm} WPM: PARIS took ${wordMs} ms, expected ${60000 / effectiveWpm} ms`,
+    );
+  }
+});
+
+function msUntilCharacter(units, characterIndex) {
+  let ms = 0;
+  let characters = 0;
+  for (const unit of units) {
+    if (unit.repeatable && characters++ === characterIndex) return ms;
+    for (const event of unit.events) ms += event.ms;
+  }
+  throw new Error(`character ${characterIndex} not found`);
+}
 
 test('timingUnits sends true faster code above 20 WPM', () => {
   assert.deepEqual(timingUnits(25), { charUnit: 48, spacingUnit: 48 });
@@ -29,7 +51,8 @@ test('unitsForText shortens character elements above 20 WPM', () => {
 });
 
 test('timingUnits supports a custom character speed', () => {
-  assert.deepEqual(timingUnits(5, 25), { charUnit: 48, spacingUnit: 240 });
+  assert.equal(timingUnits(5, 25).charUnit, 48);
+  assert.ok(Math.abs(timingUnits(5, 25).spacingUnit - (12000 - 31 * 48) / 19) < 1e-9);
   assert.equal(unitsForText('E', 5, 25)[0].events[0].ms, 48);
 });
 
