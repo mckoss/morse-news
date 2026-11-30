@@ -87,6 +87,8 @@ test('audio setup creates one compatible Web Audio context', async () => {
   assert.match(appJs, /state\.oscillator\.start\(\)/);
   assert.match(appJs, /state\.oscillatorStarted = true/);
   assert.match(appJs, /Could not start audio in this browser/);
+  assert.doesNotMatch(appJs, /0\.0001/);
+  assert.match(appJs, /state\.audio\.suspend\(\)/);
 });
 
 test('playback preferences can recover from stale cookie or storage state', async () => {

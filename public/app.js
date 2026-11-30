@@ -20,6 +20,9 @@ const CAST_LOAD_RETRY_DELAY_MS = 1500;
 const CAST_LOAD_ATTEMPTS = 4;
 const OFFLINE_HEADER = 'X-Morse-News-Offline';
 const CUSTOM_FEED_URL_STORAGE_KEY = 'morseNewsCustomFeedUrl';
+const TONE_ON_GAIN = 0.18;
+// Long enough for the tone to fade out before the audio context is suspended.
+const AUDIO_SUSPEND_DELAY_MS = 150;
 
 const state = {
   headlines: [],
@@ -35,6 +38,7 @@ const state = {
   oscillator: null,
   oscillatorStarted: false,
   gain: null,
+  audioSuspendTimer: null,
   timeout: null,
   waitResolve: null,
   currentHeadlineIndex: 0,
@@ -717,6 +721,7 @@ function pausePractice({ message = 'Paused. Resume repeats the last character.' 
   state.playbackRunId += 1;
   cancelWait();
   setTone(false);
+  suspendAudioWhenIdle();
   els.start.disabled = false;
   els.stop.disabled = false;
   els.stop.textContent = 'Resume';
@@ -733,6 +738,7 @@ function finishPractice(message) {
   state.remainingMs = state.durationMs;
   cancelWait();
   setTone(false);
+  suspendAudioWhenIdle();
   els.start.disabled = false;
   els.stop.disabled = true;
   els.stop.textContent = 'Stop';
@@ -752,6 +758,7 @@ function stopPracticeForHeadlineSetChange() {
   state.playbackRunId += 1;
   cancelWait();
   setTone(false);
+  suspendAudioWhenIdle();
   els.start.disabled = false;
   els.stop.disabled = true;
   els.stop.textContent = 'Stop';
@@ -788,6 +795,7 @@ function scrollActiveHeadlineIntoView() {
 }
 
 async function ensureAudio() {
+  clearTimeout(state.audioSuspendTimer);
   if (!state.audio) {
     const AudioCtor = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtor) {
@@ -799,7 +807,7 @@ async function ensureAudio() {
     state.gain = state.audio.createGain();
     state.oscillator.type = 'sine';
     state.oscillator.frequency.value = Number(els.frequency.value);
-    state.gain.gain.value = 0.0001;
+    state.gain.gain.value = 0;
     state.oscillator.connect(state.gain).connect(state.audio.destination);
   }
   if (state.audio.state !== 'running') await state.audio.resume();
@@ -857,7 +865,17 @@ function setTone(on) {
   if (!state.gain || !state.audio) return;
   const t = state.audio.currentTime;
   state.gain.gain.cancelScheduledValues(t);
-  state.gain.gain.setTargetAtTime(on ? 0.18 : 0.0001, t, 0.004);
+  state.gain.gain.setTargetAtTime(on ? TONE_ON_GAIN : 0, t, 0.004);
+}
+
+// A running oscillator is never perfectly silent on every device, so stop the
+// audio context entirely while practice isn't playing.
+function suspendAudioWhenIdle() {
+  clearTimeout(state.audioSuspendTimer);
+  state.audioSuspendTimer = setTimeout(() => {
+    if (state.playing || state.audio?.state !== 'running') return;
+    state.audio.suspend().catch((error) => console.warn('Could not suspend audio', error));
+  }, AUDIO_SUSPEND_DELAY_MS);
 }
 
 function wait(ms) {
