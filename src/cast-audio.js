@@ -10,7 +10,7 @@ export const CAST_AUDIO_FREQUENCY_HZ = 550;
 export const CAST_AUDIO_SAMPLE_RATE = 44100;
 export const CAST_AUDIO_BIT_RATE_KBPS = 48;
 export const CAST_AUDIO_CONTENT_TYPE = 'audio/mpeg';
-export const CAST_AUDIO_TIMING_VERSION = 4;
+export const CAST_AUDIO_TIMING_VERSION = 5;
 
 const MANIFEST_FILE_NAME = 'morse-news-cast-audio.json';
 const LEAD_IN_MS = 500;
