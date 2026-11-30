@@ -48,9 +48,16 @@ The live app is deployed from GitHub `main` to Railway:
 
 `https://morse-news.mckoss.com`
 
-`package.json` is the single app version source. The server renders the visible page
-version and `/styles.css?v=...` / `/app.js?v=...` from `package.json`; do not hardcode
-release numbers in `public/index.html`.
+`package.json` is the single app version source. The server replaces `{{APP_VERSION}}` in
+the HTML pages and `public/sw.js` with it, for the visible version, `/styles.css?v=...` /
+`/app.js?v=...`, and the service worker cache name; do not hardcode release numbers. The
+visible version always shows all three parts (`1.9.0`, never `1.9`).
+
+Every release adds an entry to `CHANGELOG.md` (newest first, `## x.y.z` headings, one
+`- ` bullet per user-visible change, written for players rather than developers). The
+server serves it as `/changelog.json` for the About dialog, and a test fails if the
+newest entry doesn't match `package.json`. The homepage footer's "Check for updates"
+compares the page's version with `/api/version`, which the service worker never caches.
 
 The app intentionally serves mutable static assets with `Cache-Control: no-cache, must-revalidate`; still bump query versions so mobile browsers and deployed pages reliably pick up changes.
 

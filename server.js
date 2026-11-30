@@ -10,6 +10,7 @@ import {
   getCastAudioEntry,
   readCastAudioManifest,
 } from './src/cast-audio.js';
+import { readChangelog } from './src/changelog.js';
 import { getCachedHeadlineSnapshot } from './src/headlines.js';
 import { ensureHeadlineRefreshTimer } from './src/headline-refresh-scheduler.js';
 
@@ -17,8 +18,8 @@ const app = express();
 const port = process.env.PORT || 3000;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const packageJson = JSON.parse(readFileSync(path.join(__dirname, 'package.json'), 'utf8'));
-const APP_ASSET_VERSION = packageJson.version;
-const APP_DISPLAY_VERSION = displayVersion(packageJson.version);
+const APP_VERSION = packageJson.version;
+const CHANGELOG = readChangelog(path.join(__dirname, 'CHANGELOG.md'));
 
 app.set('trust proxy', true);
 ensureHeadlineRefreshTimer();
@@ -33,6 +34,16 @@ app.get(['/reference', '/reference.html'], (req, res) => {
   const html = renderPage('reference.html');
   res.set('Cache-Control', 'no-cache, must-revalidate');
   res.type('html').send(html);
+});
+
+app.get('/api/version', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ version: APP_VERSION });
+});
+
+app.get('/changelog.json', (req, res) => {
+  res.set('Cache-Control', 'no-cache, must-revalidate');
+  res.json({ version: APP_VERSION, versions: CHANGELOG });
 });
 
 app.get('/sw.js', (req, res) => {
@@ -135,18 +146,9 @@ function castMediaVersion(manifest) {
   return createHash('sha256').update(source).digest('hex').slice(0, 16);
 }
 
-function displayVersion(version) {
-  const minorMatch = /^(\d+\.\d+)\.0$/.exec(version);
-  if (minorMatch) return minorMatch[1];
-
-  const match = /^(\d+)\.0\.(\d+)$/.exec(version);
-  return match ? `${match[1]}.${match[2]}` : version;
-}
-
 function renderPage(fileName) {
   return readFileSync(path.join(__dirname, 'public', fileName), 'utf8')
-    .replaceAll('{{APP_ASSET_VERSION}}', APP_ASSET_VERSION)
-    .replaceAll('{{APP_DISPLAY_VERSION}}', APP_DISPLAY_VERSION);
+    .replaceAll('{{APP_VERSION}}', APP_VERSION);
 }
 
 app.listen(port, '0.0.0.0', () => {

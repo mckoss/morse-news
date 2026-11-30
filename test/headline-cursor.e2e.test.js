@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -272,6 +272,29 @@ test('audio goes fully silent and suspends when Morse is not playing', async () 
     await page.getByText('Finished e').waitFor();
     await page.waitForFunction(() => window.__audioContexts[0]?.state === 'suspended');
     assert.equal((await audioState()).gain, 0, 'reference tone gain fades all the way to zero');
+  });
+});
+
+test('footer opens About with the changelog and checks for updates', async () => {
+  const packageJson = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+  await withApp({ contextOptions: { serviceWorkers: 'block' } }, async ({ page, url }) => {
+    await mockHeadlineApi(page);
+    await page.goto(url);
+    await assertActiveHeadline(page, 'Current 01');
+
+    await page.getByRole('button', { name: /About . What's new/ }).click();
+    const dialog = page.getByRole('dialog', { name: 'Morse News' });
+    await dialog.getByText('you have this').waitFor();
+    assert.match(await dialog.locator('.about-version.current h4').textContent(), new RegExp(`v${packageJson.version.replace(/\./g, '\\.')}`));
+    assert.equal(
+      await dialog.getByRole('link', { name: /How I built Morse News/ }).getAttribute('href'),
+      'https://mckoss.com/posts/vibe-coding-morse-news/',
+    );
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await dialog.waitFor({ state: 'hidden' });
+
+    await page.getByRole('button', { name: new RegExp(`v${packageJson.version.replace(/\./g, '\\.')} . Check for updates`) }).click();
+    await page.getByText(`You're up to date (v${packageJson.version}).`).waitFor();
   });
 });
 

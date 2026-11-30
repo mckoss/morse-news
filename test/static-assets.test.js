@@ -6,9 +6,9 @@ import assert from 'node:assert/strict';
 test('page template uses package-driven placeholders for deployed version', async () => {
   const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
 
-  assert.match(html, /<span id="version">v \{\{APP_DISPLAY_VERSION\}\}<\/span>/);
-  assert.match(html, /href="\/styles\.css\?v=\{\{APP_ASSET_VERSION\}\}"/);
-  assert.match(html, /src="\/app\.js\?v=\{\{APP_ASSET_VERSION\}\}"/);
+  assert.match(html, /<span id="version">v \{\{APP_VERSION\}\}<\/span>/);
+  assert.match(html, /href="\/styles\.css\?v=\{\{APP_VERSION\}\}"/);
+  assert.match(html, /src="\/app\.js\?v=\{\{APP_VERSION\}\}"/);
   assert.match(html, /by <a href="https:\/\/www\.qrz\.com\/db\/K7MCK">K7MCK<\/a>/);
   assert.match(html, /cast_sender\.js\?loadCastFramework=1/);
   assert.match(html, /data-speed="7.5"/);
@@ -44,10 +44,9 @@ test('server renders visible version and asset URLs from package.json', async ()
     await waitForServer(child);
     const res = await fetch(`http://127.0.0.1:${port}/`, { cache: 'no-store' });
     const html = await res.text();
-    const displayVersion = displayVersionForPackage(packageJson.version);
 
     assert.equal(res.status, 200);
-    assert.match(html, new RegExp(`<span id="version">v ${escapeRegExp(displayVersion)}</span>`));
+    assert.match(html, new RegExp(`<span id="version">v ${escapeRegExp(packageJson.version)}</span>`));
     assert.match(html, new RegExp(`href="/styles\\.css\\?v=${escapeRegExp(packageJson.version)}"`));
     assert.match(html, new RegExp(`src="/app\\.js\\?v=${escapeRegExp(packageJson.version)}"`));
     assert.doesNotMatch(html, /\{\{APP_/);
@@ -69,10 +68,9 @@ test('server renders reference page with package-driven asset URLs', async () =>
     await waitForServer(child);
     const res = await fetch(`http://127.0.0.1:${port}/reference`, { cache: 'no-store' });
     const html = await res.text();
-    const displayVersion = displayVersionForPackage(packageJson.version);
 
     assert.equal(res.status, 200);
-    assert.match(html, new RegExp(`<span id="version">v ${escapeRegExp(displayVersion)}</span>`));
+    assert.match(html, new RegExp(`<span id="version">v ${escapeRegExp(packageJson.version)}</span>`));
     assert.match(html, new RegExp(`href="/styles\\.css\\?v=${escapeRegExp(packageJson.version)}"`));
     assert.match(html, new RegExp(`src="/reference\\.js\\?v=${escapeRegExp(packageJson.version)}"`));
     assert.doesNotMatch(html, /\{\{APP_/);
@@ -115,9 +113,37 @@ test('server renders service worker with package version and revalidating cache'
     assert.equal(res.headers.get('cache-control'), 'no-cache, must-revalidate');
     assert.match(js, new RegExp(`const APP_VERSION = '${escapeRegExp(packageJson.version)}'`));
     assert.doesNotMatch(js, /\{\{APP_/);
-    for (const module of ['/morse-timing.js', '/playback-state.js', '/pwa.js', '/custom-feed.js']) {
+    for (const module of ['/morse-timing.js', '/playback-state.js', '/pwa.js', '/custom-feed.js', '/about.js', '/changelog.json']) {
       assert.match(js, new RegExp(`'${escapeRegExp(module)}'`), `${module} is cached for offline use`);
     }
+  } finally {
+    child.kill();
+  }
+});
+
+test('server serves the changelog and current version for About and update checks', async () => {
+  const packageJson = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+  const port = 39000 + Math.floor(Math.random() * 1000);
+  const child = spawn(process.execPath, ['server.js'], {
+    cwd: new URL('..', import.meta.url),
+    env: { ...process.env, PORT: String(port) },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+
+  try {
+    await waitForServer(child);
+    const versionRes = await fetch(`http://127.0.0.1:${port}/api/version`);
+    assert.equal(versionRes.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await versionRes.json(), { version: packageJson.version });
+
+    const changelog = await (await fetch(`http://127.0.0.1:${port}/changelog.json`)).json();
+    assert.equal(changelog.version, packageJson.version);
+    assert.equal(changelog.versions[0].version, packageJson.version);
+
+    const html = await (await fetch(`http://127.0.0.1:${port}/`)).text();
+    assert.match(html, /<span id="version">v \d+\.\d+\.\d+<\/span>/, 'version always shows three parts');
+    assert.match(html, new RegExp(`v${escapeRegExp(packageJson.version)} &middot; Check for updates`));
+    assert.match(html, /href="https:\/\/mckoss\.com\/posts\/vibe-coding-morse-news\/"/);
   } finally {
     child.kill();
   }
@@ -243,13 +269,6 @@ function escapeRegExp(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function displayVersionForPackage(version) {
-  const minorMatch = /^(\d+\.\d+)\.0$/.exec(version);
-  if (minorMatch) return minorMatch[1];
-
-  const match = /^(\d+)\.0\.(\d+)$/.exec(version);
-  return match ? `${match[1]}.${match[2]}` : version;
-}
 
 test('public pages load the shared analytics tag once and no Google Analytics', async () => {
   for (const page of ['index.html', 'reference.html']) {
