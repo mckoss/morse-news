@@ -229,6 +229,52 @@ test('custom feed builds a one-off playlist in the browser without the server', 
   });
 });
 
+test('audio goes fully silent and suspends when Morse is not playing', async () => {
+  await withApp({ contextOptions: { serviceWorkers: 'block' } }, async ({ page, url }) => {
+    await mockHeadlineApi(page);
+    await page.addInitScript(() => {
+      const NativeAudioContext = window.AudioContext;
+      window.__audioContexts = [];
+      window.__gains = [];
+      const nativeCreateGain = NativeAudioContext.prototype.createGain;
+      NativeAudioContext.prototype.createGain = function createGain() {
+        const gain = nativeCreateGain.call(this);
+        window.__gains.push(gain);
+        return gain;
+      };
+      window.AudioContext = class extends NativeAudioContext {
+        constructor(...args) {
+          super(...args);
+          window.__audioContexts.push(this);
+        }
+      };
+    });
+    const audioState = () => page.evaluate(() => ({
+      state: window.__audioContexts[0]?.state,
+      gain: window.__gains[0]?.gain.value,
+    }));
+
+    await page.goto(url);
+    await assertActiveHeadline(page, 'Current 01');
+    await page.getByRole('button', { name: 'Start practice' }).click();
+    await page.waitForFunction(() => window.__audioContexts[0]?.state === 'running');
+    await page.waitForTimeout(2500);
+
+    await page.getByRole('button', { name: 'Stop' }).click();
+    await page.waitForFunction(() => window.__audioContexts[0]?.state === 'suspended');
+    assert.equal((await audioState()).gain, 0, 'tone gain fades all the way to zero');
+
+    await page.getByRole('button', { name: 'Resume' }).click();
+    await page.waitForFunction(() => window.__audioContexts[0]?.state === 'running');
+
+    await page.goto(`${url}/reference`);
+    await page.getByRole('button', { name: /^Play e / }).click();
+    await page.getByText('Finished e').waitFor();
+    await page.waitForFunction(() => window.__audioContexts[0]?.state === 'suspended');
+    assert.equal((await audioState()).gain, 0, 'reference tone gain fades all the way to zero');
+  });
+});
+
 async function waitForArchivedSet(page, titleText) {
   await page.waitForFunction((text) => {
     const count = document.querySelector('#headline-count')?.textContent ?? '';

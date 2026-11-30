@@ -12,6 +12,9 @@ const DEFAULT_TONE_FREQUENCY_HZ = 550;
 const MIN_TONE_FREQUENCY_HZ = 400;
 const MAX_TONE_FREQUENCY_HZ = 900;
 const PLAYBACK_STATE_STORAGE_KEY = 'morseNewsPlaybackState';
+const TONE_ON_GAIN = 0.18;
+// Long enough for the tone to fade out before the audio context is suspended.
+const AUDIO_SUSPEND_DELAY_MS = 150;
 
 const LABELS = new Map([
   ['.', 'period'],
@@ -42,6 +45,7 @@ const audioState = {
   waitResolve: null,
   runId: 0,
   activeButton: null,
+  suspendTimer: null,
 };
 
 registerServiceWorker();
@@ -149,11 +153,13 @@ async function playCode(code, label, button) {
       button.classList.remove('playing');
       audioState.activeButton = null;
       if (audioStatus) audioStatus.textContent = `Finished ${label}`;
+      suspendAudioWhenIdle();
     }
   }
 }
 
 async function ensureAudio() {
+  clearTimeout(audioState.suspendTimer);
   if (!audioState.context) {
     const AudioContext = window.AudioContext || window.webkitAudioContext;
     if (!AudioContext) throw new Error('Web Audio is not supported');
@@ -162,7 +168,7 @@ async function ensureAudio() {
     audioState.gain = audioState.context.createGain();
     audioState.oscillator.type = 'sine';
     audioState.oscillator.frequency.value = savedToneFrequency();
-    audioState.gain.gain.value = 0.0001;
+    audioState.gain.gain.value = 0;
     audioState.oscillator.connect(audioState.gain);
     audioState.gain.connect(audioState.context.destination);
     audioState.oscillator.start();
@@ -186,7 +192,17 @@ function setTone(on) {
   if (!audioState.context || !audioState.gain) return;
   const now = audioState.context.currentTime;
   audioState.gain.gain.cancelScheduledValues(now);
-  audioState.gain.gain.setTargetAtTime(on ? 0.18 : 0.0001, now, 0.004);
+  audioState.gain.gain.setTargetAtTime(on ? TONE_ON_GAIN : 0, now, 0.004);
+}
+
+// A running oscillator is never perfectly silent on every device, so stop the
+// audio context entirely between characters.
+function suspendAudioWhenIdle() {
+  clearTimeout(audioState.suspendTimer);
+  audioState.suspendTimer = setTimeout(() => {
+    if (audioState.activeButton || audioState.context?.state !== 'running') return;
+    audioState.context.suspend().catch((error) => console.warn('Could not suspend audio', error));
+  }, AUDIO_SUSPEND_DELAY_MS);
 }
 
 function wait(ms) {
