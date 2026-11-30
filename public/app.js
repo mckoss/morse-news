@@ -5,7 +5,8 @@ import {
   resolveCompletedHeadlineIndex,
 } from './playback-state.js';
 import { sanitize, unitsForHeadline, validateTimingSpeeds } from './morse-timing.js';
-import { registerServiceWorker, setupInstallButton } from './pwa.js';
+import { checkForUpdate, registerServiceWorker, setupInstallButton } from './pwa.js';
+import { setupAbout } from './about.js';
 import { fetchFeedXml, parseFeed } from './custom-feed.js';
 
 const SUPPORTED_SPEEDS_WPM = [5, 7.5, 10, 15, 20, 30];
@@ -140,6 +141,10 @@ setupInstallButton({
   row: document.querySelector('#install-row'),
   button: document.querySelector('#install-app'),
   hint: document.querySelector('#install-hint'),
+});
+setupAbout({ openButton: document.querySelector('#about-open'), dialog: document.querySelector('#about-dialog') });
+document.querySelector('#check-updates').addEventListener('click', () => {
+  checkForUpdate((message) => { document.querySelector('#update-status').textContent = message; });
 });
 restorePlaybackPreferences();
 restoreCustomFeedUrl();

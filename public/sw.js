@@ -1,4 +1,4 @@
-const APP_VERSION = '{{APP_ASSET_VERSION}}';
+const APP_VERSION = '{{APP_VERSION}}';
 const SHELL_CACHE = `morse-news-shell-${APP_VERSION}`;
 const DATA_CACHE = 'morse-news-data';
 const NETWORK_TIMEOUT_MS = 4000;
@@ -25,6 +25,8 @@ const SHELL_URLS = [
   '/playback-state.js',
   '/pwa.js',
   '/custom-feed.js',
+  '/about.js',
+  '/changelog.json',
   '/manifest.webmanifest',
   '/icons/icon.svg',
   '/icons/icon-192.png',

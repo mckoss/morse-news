@@ -1,8 +1,51 @@
+let registration = Promise.resolve(null);
+
 export function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('/sw.js').catch((error) => {
+  registration = navigator.serviceWorker.register('/sw.js').catch((error) => {
     console.warn('Could not register service worker for offline use', error);
+    return null;
   });
+}
+
+export function pageVersion() {
+  return document.querySelector('meta[name="app-version"]')?.content ?? '';
+}
+
+// Checks the server for a newer release and switches to it right away.
+// /api/version is never cached by the service worker, so it is always current.
+export async function checkForUpdate(report) {
+  if (!navigator.onLine) {
+    report("You're offline. Check again when you're back online.");
+    return;
+  }
+  report('Checking for updates...');
+  const reg = await registration;
+  let latest;
+  try {
+    await reg?.update();
+    const response = await fetch('/api/version', { cache: 'no-store' });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    latest = (await response.json()).version;
+  } catch (error) {
+    console.warn('Update check failed', error);
+    report("Couldn't reach the server. Try again in a moment.");
+    return;
+  }
+
+  const current = pageVersion();
+  if (latest === current) {
+    report(`You're up to date (v${current}).`);
+    return;
+  }
+  report(`Updating to v${latest}...`);
+  const incoming = reg?.installing || reg?.waiting;
+  if (!incoming) {
+    location.reload();
+    return;
+  }
+  navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
+  setTimeout(() => location.reload(), 8000);
 }
 
 export function setupInstallButton({ row, button, hint }) {

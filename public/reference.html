@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#101820">
+  <meta name="app-version" content="{{APP_VERSION}}">
   <script defer src="https://mckoss.com/js/mk.js"></script>
   <title>Morse Code Reference - Morse News</title>
   <link rel="manifest" href="/manifest.webmanifest">
@@ -12,13 +13,13 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Morse News">
-  <link rel="stylesheet" href="/styles.css?v={{APP_ASSET_VERSION}}">
+  <link rel="stylesheet" href="/styles.css?v={{APP_VERSION}}">
 </head>
 <body>
   <main class="app-shell reference-shell">
     <section class="hero reference-hero">
       <p class="eyebrow">Reference</p>
-      <h1>Morse Code <span id="version">v {{APP_DISPLAY_VERSION}}</span></h1>
+      <h1>Morse Code <span id="version">v {{APP_VERSION}}</span></h1>
       <p class="byline"><a href="/">Back to practice</a></p>
       <p class="lede">Letters, numbers, and punctuation that Morse News can send from headline text.</p>
     </section>
@@ -40,6 +41,6 @@
     </section>
   </main>
 
-  <script src="/reference.js?v={{APP_ASSET_VERSION}}" type="module"></script>
+  <script src="/reference.js?v={{APP_VERSION}}" type="module"></script>
 </body>
 </html>
