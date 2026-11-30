@@ -99,8 +99,21 @@ export function timingUnits(effectiveWpm, requestedCharacterWpm) {
   };
 }
 
+// Letters that Unicode normalization does not split into base letter + accent.
+const LETTER_FALLBACKS = new Map([
+  ['\u00df', 'SS'], ['\u00c6', 'AE'], ['\u00e6', 'AE'], ['\u0152', 'OE'], ['\u0153', 'OE'],
+  ['\u00d8', 'O'], ['\u00f8', 'O'], ['\u0141', 'L'], ['\u0142', 'L'], ['\u0110', 'D'],
+  ['\u0111', 'D'], ['\u00de', 'TH'], ['\u00fe', 'TH'],
+]);
+
 export function sanitize(text) {
   return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\u00df\u00c6\u00e6\u0152\u0153\u00d8\u00f8\u0141\u0142\u0110\u0111\u00de\u00fe]/g, (letter) => LETTER_FALLBACKS.get(letter))
+    .replace(/[\u2018\u2019\u201a\u2032]/g, "'")
+    .replace(/[\u201c\u201d\u201e\u00ab\u00bb]/g, '"')
+    .replace(/[\u2013\u2014]/g, '-')
     .toUpperCase()
     .replace(/&/g, ' AND ')
     .replace(/[^A-Z0-9.,?'!/:;=+\-"@$()\s]/g, ' ')

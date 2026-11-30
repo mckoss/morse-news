@@ -4,8 +4,9 @@ import {
   nextHeadlineIndex as computeNextHeadlineIndex,
   resolveCompletedHeadlineIndex,
 } from './playback-state.js';
-import { unitsForHeadline, validateTimingSpeeds } from './morse-timing.js';
+import { sanitize, unitsForHeadline, validateTimingSpeeds } from './morse-timing.js';
 import { registerServiceWorker, setupInstallButton } from './pwa.js';
+import { fetchFeedXml, parseFeed } from './custom-feed.js';
 
 const SUPPORTED_SPEEDS_WPM = [5, 7.5, 10, 15, 20, 30];
 const START_DELAY_MS = 2000;
@@ -18,6 +19,7 @@ const CAST_NEW_SESSION_READY_DELAY_MS = 2500;
 const CAST_LOAD_RETRY_DELAY_MS = 1500;
 const CAST_LOAD_ATTEMPTS = 4;
 const OFFLINE_HEADER = 'X-Morse-News-Offline';
+const CUSTOM_FEED_URL_STORAGE_KEY = 'morseNewsCustomFeedUrl';
 
 const state = {
   headlines: [],
@@ -62,6 +64,13 @@ const els = {
   start: document.querySelector('#start'),
   stop: document.querySelector('#stop'),
   refresh: document.querySelector('#refresh'),
+  backToNews: document.querySelector('#back-to-news'),
+  customFeedForm: document.querySelector('#custom-feed-url-form'),
+  customFeedUrl: document.querySelector('#custom-feed-url'),
+  customFeedXml: document.querySelector('#custom-feed-xml'),
+  customFeedPaste: document.querySelector('#custom-feed-paste'),
+  customFeedFile: document.querySelector('#custom-feed-file'),
+  customFeedStatus: document.querySelector('#custom-feed-status'),
   castPanel: document.querySelector('#cast-panel'),
   castSpeed: document.querySelector('#cast-speed'),
   startCast: document.querySelector('#start-cast'),
@@ -104,6 +113,18 @@ els.castSpeed.addEventListener('change', () => setCastSpeed(Number(els.castSpeed
 els.startCast.addEventListener('click', () => castAllHeadlines(Number(els.castSpeed.value)));
 els.pauseCast.addEventListener('click', toggleCastPause);
 els.stopCast.addEventListener('click', stopCasting);
+els.backToNews.addEventListener('click', () => loadHeadlines({ index: 0 }));
+els.customFeedForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  loadCustomFeedFromUrl(els.customFeedUrl.value.trim());
+});
+els.customFeedPaste.addEventListener('click', () => useCustomFeedXml(els.customFeedXml.value, 'pasted feed'));
+els.customFeedFile.addEventListener('change', async () => {
+  const file = els.customFeedFile.files?.[0];
+  if (!file) return;
+  useCustomFeedXml(await file.text(), file.name);
+  els.customFeedFile.value = '';
+});
 els.previous.addEventListener('click', () => loadHeadlines({ index: state.historyIndex + 1 }));
 els.next.addEventListener('click', () => loadHeadlines({ index: Math.max(0, state.historyIndex - 1) }));
 
@@ -117,6 +138,7 @@ setupInstallButton({
   hint: document.querySelector('#install-hint'),
 });
 restorePlaybackPreferences();
+restoreCustomFeedUrl();
 setupCast();
 await loadHeadlines();
 setInterval(updateSnapshotControls, 60 * 1000);
@@ -482,9 +504,13 @@ function updateCastStopVisibility() {
 }
 
 function renderHeadlines(payload) {
-  els.headlineCount.textContent = isOffline()
-    ? `${state.headlines.length} headlines saved for offline practice`
-    : `${state.headlines.length} headlines loaded`;
+  if (isCustomPlaylist()) {
+    els.headlineCount.textContent = `${state.headlines.length} headlines from your feed`;
+  } else {
+    els.headlineCount.textContent = isOffline()
+      ? `${state.headlines.length} headlines saved for offline practice`
+      : `${state.headlines.length} headlines loaded`;
+  }
   updateSnapshotControls();
   els.headlines.innerHTML = state.headlines.map((item, index) => `
     <li data-headline-index="${index}">
@@ -500,6 +526,14 @@ function renderHeadlines(payload) {
 
 function updateSnapshotControls() {
   if (!state.payload?.fetchedAt) return;
+  els.backToNews.classList.toggle('hidden', !isCustomPlaylist());
+  if (isCustomPlaylist()) {
+    els.snapshotTime.textContent = `Your feed: ${state.payload.custom.title} · one-off playlist, not saved`;
+    els.previous.disabled = true;
+    els.next.disabled = true;
+    els.refresh.classList.add('hidden');
+    return;
+  }
 
   const fetchedAt = new Date(state.payload.fetchedAt);
   const archive = state.payload.archive ?? {};
@@ -514,6 +548,82 @@ function updateSnapshotControls() {
   els.next.disabled = !archive.hasNext;
   const canRefresh = isCurrent && navigator.onLine && (isStale || state.servedOffline);
   els.refresh.classList.toggle('hidden', !canRefresh);
+}
+
+function isCustomPlaylist() {
+  return Boolean(state.payload?.custom);
+}
+
+async function loadCustomFeedFromUrl(url) {
+  showCustomFeedStatus('Loading feed…');
+  try {
+    const xml = await fetchFeedXml(url);
+    useCustomFeed(parseFeed(xml));
+    try {
+      localStorage.setItem(CUSTOM_FEED_URL_STORAGE_KEY, url);
+    } catch {
+      // Remembering the address is only a convenience.
+    }
+  } catch (error) {
+    console.warn('Could not load custom feed', error);
+    showCustomFeedStatus(error.message, { error: true });
+  }
+}
+
+function useCustomFeedXml(xml, sourceName) {
+  if (!xml.trim()) {
+    showCustomFeedStatus('Paste the feed XML first.', { error: true });
+    return;
+  }
+  try {
+    useCustomFeed(parseFeed(xml));
+  } catch (error) {
+    console.warn(`Could not read ${sourceName}`, error);
+    showCustomFeedStatus(error.message, { error: true });
+  }
+}
+
+function useCustomFeed(feed) {
+  const headlines = feed.items
+    .filter((item) => sanitizedHasText(item.title))
+    .map((item) => ({ title: item.title, source: feed.title, category: 'your feed', link: item.link }));
+  if (headlines.length === 0) {
+    showCustomFeedStatus('None of the feed titles use letters Morse News can send (A-Z, digits, punctuation).', { error: true });
+    return;
+  }
+
+  stopPracticeForHeadlineSetBrowse();
+  if (state.sessionActive && !state.playing && !state.pausedPlaybackView) stopPracticeForHeadlineSetChange();
+  state.headlines = headlines;
+  state.payload = {
+    fetchedAt: new Date().toISOString(),
+    headlines,
+    archive: { index: 0, count: 1, hasPrevious: false, hasNext: false },
+    custom: { title: feed.title },
+  };
+  state.servedOffline = false;
+  state.lastCompletedHeadlineIndex = -1;
+  state.currentHeadlineIndex = 0;
+  renderHeadlines(state.payload);
+  showCustomFeedStatus(`Loaded ${headlines.length} headlines from ${feed.title}. Start practice to play them.`);
+  els.headlines.closest('.panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function sanitizedHasText(title) {
+  return /[A-Z0-9]/.test(sanitize(title));
+}
+
+function showCustomFeedStatus(message, { error = false } = {}) {
+  els.customFeedStatus.textContent = message;
+  els.customFeedStatus.classList.toggle('error', error);
+}
+
+function restoreCustomFeedUrl() {
+  try {
+    els.customFeedUrl.value = localStorage.getItem(CUSTOM_FEED_URL_STORAGE_KEY) ?? '';
+  } catch {
+    // Storage can be unavailable in private windows.
+  }
 }
 
 function isOffline() {
@@ -839,7 +949,8 @@ function savePlaybackState() {
   const now = Date.now();
   const previous = readPlaybackState() ?? {};
   const setProgress = pruneSetProgress(previous.setProgress, now);
-  if (state.headlines.length > 0 && state.payload?.fetchedAt) {
+  const isCustom = isCustomPlaylist();
+  if (!isCustom && state.headlines.length > 0 && state.payload?.fetchedAt) {
     setProgress[headlineSetKey(state.headlines, state.payload.fetchedAt)] = {
       fetchedAt: state.payload.fetchedAt,
       lastCompletedHeadlineIndex: state.lastCompletedHeadlineIndex,
@@ -857,9 +968,10 @@ function savePlaybackState() {
     durationMinutes: Math.round(state.durationMs / 60000),
     frequencyHz: Number(els.frequency.value),
     castSpeedWpm: Number(els.castSpeed.value),
-    fetchedAt: state.payload?.fetchedAt ?? '',
-    lastCompletedHeadlineIndex: state.lastCompletedHeadlineIndex,
-    lastCompletedHeadlineKey: completedHeadline ? headlineKey(completedHeadline) : '',
+    // A custom feed is a one-off playlist: keep the news progress fields as they were.
+    fetchedAt: isCustom ? previous.fetchedAt ?? '' : state.payload?.fetchedAt ?? '',
+    lastCompletedHeadlineIndex: isCustom ? previous.lastCompletedHeadlineIndex ?? -1 : state.lastCompletedHeadlineIndex,
+    lastCompletedHeadlineKey: isCustom ? previous.lastCompletedHeadlineKey ?? '' : (completedHeadline ? headlineKey(completedHeadline) : ''),
     setProgress,
     updatedAt: now,
   };

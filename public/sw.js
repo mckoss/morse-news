@@ -24,6 +24,7 @@ const SHELL_URLS = [
   '/morse-timing.js',
   '/playback-state.js',
   '/pwa.js',
+  '/custom-feed.js',
   '/manifest.webmanifest',
   '/icons/icon.svg',
   '/icons/icon-192.png',

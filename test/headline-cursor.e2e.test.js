@@ -182,6 +182,53 @@ test('install button stays hidden when running as the installed app', async () =
   });
 });
 
+test('custom feed builds a one-off playlist in the browser without the server', async () => {
+  await withApp({ contextOptions: { serviceWorkers: 'block' } }, async ({ page, url }) => {
+    await mockHeadlineApi(page);
+    const italianFeed = `<rss><channel><title>Notizie di prova</title>
+      <item><title>Perch\u00e9 l'Italia vince oggi</title><link>https://feeds.example.com/1</link></item>
+      <item><title>Citt\u00e0 e mercati in festa</title></item>
+    </channel></rss>`;
+    await page.route('https://feeds.example.com/**', (route) => route.fulfill({
+      contentType: 'application/rss+xml',
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      body: italianFeed,
+    }));
+    // Playwright's fulfill skips CORS checks; to the page a CORS refusal is the
+    // same failed fetch as an aborted request.
+    await page.route('https://blocked.example.com/**', (route) => route.abort());
+
+    await page.goto(url);
+    await assertActiveHeadline(page, 'Current 01');
+    const serverRequests = [];
+    page.on('request', (request) => {
+      if (request.url().startsWith(url)) serverRequests.push(request.url());
+    });
+
+    await page.getByText('Practice from your own feed').click();
+    await page.getByLabel('Feed address').fill('https://blocked.example.com/rss');
+    await page.getByRole('button', { name: 'Load feed' }).click();
+    await page.getByText(/does not let other web pages read its feed/).waitFor();
+
+    await page.getByLabel('Feed address').fill('https://feeds.example.com/rss');
+    await page.getByRole('button', { name: 'Load feed' }).click();
+    await assertActiveHeadline(page, "Perch\u00e9 l'Italia vince oggi");
+    assert.match(await page.locator('#snapshot-time').textContent(), /Your feed: Notizie di prova/);
+    assert.equal(await page.locator('#headline-count').textContent(), '2 headlines from your feed');
+    assert.equal(await page.getByRole('button', { name: 'Previous' }).isDisabled(), true);
+
+    await page.getByLabel('Paste feed XML').fill('<rss><channel><title>Pasted Feed</title><item><title>Pasted story one</title></item></channel></rss>');
+    await page.getByRole('button', { name: 'Use pasted feed' }).click();
+    await assertActiveHeadline(page, 'Pasted story one');
+
+    assert.deepEqual(serverRequests, [], 'custom feeds never touch the Morse News server');
+
+    await page.getByRole('button', { name: 'Back to news' }).click();
+    await assertActiveHeadline(page, 'Current 01');
+    assert.equal(await page.getByRole('button', { name: 'Back to news' }).isVisible(), false);
+  });
+});
+
 async function waitForArchivedSet(page, titleText) {
   await page.waitForFunction((text) => {
     const count = document.querySelector('#headline-count')?.textContent ?? '';

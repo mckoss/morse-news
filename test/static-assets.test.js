@@ -115,6 +115,9 @@ test('server renders service worker with package version and revalidating cache'
     assert.equal(res.headers.get('cache-control'), 'no-cache, must-revalidate');
     assert.match(js, new RegExp(`const APP_VERSION = '${escapeRegExp(packageJson.version)}'`));
     assert.doesNotMatch(js, /\{\{APP_/);
+    for (const module of ['/morse-timing.js', '/playback-state.js', '/pwa.js', '/custom-feed.js']) {
+      assert.match(js, new RegExp(`'${escapeRegExp(module)}'`), `${module} is cached for offline use`);
+    }
   } finally {
     child.kill();
   }

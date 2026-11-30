@@ -80,3 +80,10 @@ test('reference groups cover all headline characters the app can emit', () => {
   assert.equal(referenceCharacters.includes('_'), false);
   assert.equal(referenceCharacters.includes('$'), false);
 });
+
+test('sanitize sends accented letters as their base letters', () => {
+  assert.equal(
+    sanitize('Perch\u00e9 l\u2019Italia \u00e8 pi\u00f9 forte \u2014 Stra\u00dfe, S\u00e3o Paulo, \u00d8rsted, \u201cciao\u201d'),
+    'PERCHE L\'ITALIA E PIU FORTE - STRASSE, SAO PAULO, ORSTED, "CIAO"',
+  );
+});
